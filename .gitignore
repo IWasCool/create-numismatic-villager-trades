@@ -76,3 +76,7 @@ __pycache__/
 /logs/
 /run/
 /run-*/
+
+# Local validation and loose release artifacts
+/src/gameTest/
+/validation/
