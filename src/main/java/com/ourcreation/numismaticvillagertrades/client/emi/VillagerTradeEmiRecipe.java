@@ -18,6 +18,7 @@ import net.minecraft.resources.ResourceLocation;
 public final class VillagerTradeEmiRecipe implements EmiRecipe {
     private final EmiRecipeCategory category;
     private final TradePage page;
+    private final ResourceLocation id;
     private final List<EmiIngredient> inputs;
     private final List<EmiStack> outputs;
     private final List<EmiIngredient> catalysts;
@@ -25,6 +26,7 @@ public final class VillagerTradeEmiRecipe implements EmiRecipe {
     public VillagerTradeEmiRecipe(EmiRecipeCategory category, TradePage page) {
         this.category = category;
         this.page = page;
+        this.id = page.id();
         List<EmiIngredient> costs = new ArrayList<>();
         page.trades().forEach(trade -> {
             costs.add(EmiStack.of(trade.costA()));
@@ -37,7 +39,7 @@ public final class VillagerTradeEmiRecipe implements EmiRecipe {
     }
 
     @Override public EmiRecipeCategory getCategory() { return category; }
-    @Override public ResourceLocation getId() { return page.id(); }
+    @Override public ResourceLocation getId() { return id; }
     @Override public List<EmiIngredient> getInputs() { return inputs; }
     @Override public List<EmiStack> getOutputs() { return outputs; }
     @Override public List<EmiIngredient> getCatalysts() { return catalysts; }

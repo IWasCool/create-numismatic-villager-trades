@@ -1,6 +1,7 @@
 package com.ourcreation.numismaticvillagertrades.client.viewer;
 
 import java.util.List;
+import java.util.Optional;
 
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -22,9 +23,18 @@ import net.minecraft.world.item.Items;
 public final class TradeViewerPresentation {
     public static final String TITLE_KEY = "gui.numismatic_villager_trades.viewer.villager_trades";
     public static final String JOB_SITE_KEY = "gui.numismatic_villager_trades.trades.job_site";
+    public static final String COIN_INFO_TITLE_KEY = "gui.numismatic_villager_trades.coins.title";
+    public static final String COIN_INFO_DESCRIPTION_KEY = "gui.numismatic_villager_trades.coins.description";
     public static final int WIDTH = 180;
     public static final int HEIGHT = 154;
     public static final int PAGE_SIZE = 6;
+    private static final List<ResourceLocation> COIN_ITEMS = List.of(
+            ResourceLocation.parse("numismatics:spur"),
+            ResourceLocation.parse("numismatics:bevel"),
+            ResourceLocation.parse("numismatics:sprocket"),
+            ResourceLocation.parse("numismatics:cog"),
+            ResourceLocation.parse("numismatics:crown"),
+            ResourceLocation.parse("numismatics:sun"));
 
     private TradeViewerPresentation() {
     }
@@ -47,6 +57,11 @@ public final class TradeViewerPresentation {
     public static ItemStack iconStack() {
         return BuiltInRegistries.ITEM.getOptional(ResourceLocation.parse("numismatics:crown"))
                 .map(ItemStack::new).orElseGet(() -> new ItemStack(Items.EMERALD));
+    }
+
+    public static List<ItemStack> coinStacks() {
+        return COIN_ITEMS.stream().map(BuiltInRegistries.ITEM::getOptional)
+                .flatMap(Optional::stream).map(ItemStack::new).toList();
     }
 
     public static Villager createPortrait(ResourceLocation profession) {

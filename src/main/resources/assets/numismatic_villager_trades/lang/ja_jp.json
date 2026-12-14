@@ -8,5 +8,7 @@
     "gui.numismatic_villager_trades.viewer.villager_trades": "村人の取引",
     "entity.minecraft.villager.numismatic_villager_trades.miner": "鉱夫",
     "gui.numismatic_villager_trades.trades.job_site": "村人の職業ブロック（消費されません）",
-    "gui.numismatic_villager_trades.trades.range": "%s-%s / %s"
+    "gui.numismatic_villager_trades.trades.range": "%s-%s / %s",
+    "gui.numismatic_villager_trades.coins.title": "Numismatics????",
+    "gui.numismatic_villager_trades.coins.description": "Numismatics???????????????????????????"
 }

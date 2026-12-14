@@ -8,5 +8,7 @@
     "gui.numismatic_villager_trades.viewer.villager_trades": "Trocas de aldeões",
     "entity.minecraft.villager.numismatic_villager_trades.miner": "Mineiro",
     "gui.numismatic_villager_trades.trades.job_site": "Posto de trabalho do aldeão (não é consumido)",
-    "gui.numismatic_villager_trades.trades.range": "%s-%s / %s"
+    "gui.numismatic_villager_trades.trades.range": "%s-%s / %s",
+    "gui.numismatic_villager_trades.coins.title": "Moedas do Numismatics",
+    "gui.numismatic_villager_trades.coins.description": "Podes usar as moedas do Numismatics para negociar com alde?es ou outros jogadores."
 }

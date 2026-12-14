@@ -4,7 +4,7 @@
       "total_exp_required": 0,
       "groups": [
         {
-          "num_to_select": 10,
+          "num_to_select": 11,
           "trades": [
             {
               "cost_a": {
@@ -164,6 +164,22 @@
               "result": {
                 "type": "minecraft:item",
                 "name": "minecraft:turtle_scute"
+              }
+            },
+            {
+              "cost_a": {
+                "type": "minecraft:item",
+                "name": "numismatics:sun",
+                "functions": [
+                  {
+                    "function": "minecraft:set_count",
+                    "count": 1
+                  }
+                ]
+              },
+              "result": {
+                "type": "minecraft:item",
+                "name": "minecraft:heart_of_the_sea"
               }
             }
           ]

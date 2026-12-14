@@ -28,8 +28,7 @@ public abstract class VillagerTradeMixin extends AbstractVillager {
     private void numismaticVillagerTrades$updateTrades(CallbackInfo callbackInfo) {
         MerchantOffers offers = NumismaticVillagerTrades.buildOffers(
                 getVillagerData().getProfession(),
-                registryAccess(),
-                getRandom());
+                registryAccess());
 
         if (!offers.isEmpty()) {
             getOffers().clear();

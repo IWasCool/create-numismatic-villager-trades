@@ -8,5 +8,7 @@
     "gui.numismatic_villager_trades.viewer.villager_trades": "Transakcje osadników",
     "entity.minecraft.villager.numismatic_villager_trades.miner": "Górnik",
     "gui.numismatic_villager_trades.trades.job_site": "Stanowisko pracy osadnika (nie jest zużywane)",
-    "gui.numismatic_villager_trades.trades.range": "%s-%s / %s"
+    "gui.numismatic_villager_trades.trades.range": "%s-%s / %s",
+    "gui.numismatic_villager_trades.coins.title": "Monety z Numismatics",
+    "gui.numismatic_villager_trades.coins.description": "Monet z Numismatics mo?na u?ywa? do handlu z osadnikami lub innymi graczami."
 }

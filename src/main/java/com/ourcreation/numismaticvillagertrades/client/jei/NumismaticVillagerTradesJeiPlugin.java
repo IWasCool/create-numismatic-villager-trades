@@ -1,10 +1,9 @@
 package com.ourcreation.numismaticvillagertrades.client.jei;
 
-import java.util.List;
-
 import com.ourcreation.numismaticvillagertrades.CreateNumismaticVillagerTrades;
 import com.ourcreation.numismaticvillagertrades.NumismaticVillagerTrades;
 import com.ourcreation.numismaticvillagertrades.NumismaticVillagerTrades.ProfessionTrades;
+import com.ourcreation.numismaticvillagertrades.client.viewer.TradeViewerPresentation;
 
 import mezz.jei.api.IModPlugin;
 import mezz.jei.api.JeiPlugin;
@@ -14,9 +13,8 @@ import mezz.jei.api.registration.IRecipeCategoryRegistration;
 import mezz.jei.api.registration.IRecipeRegistration;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.RegistryAccess;
-import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.item.ItemStack;
 
 @JeiPlugin
 public final class NumismaticVillagerTradesJeiPlugin implements IModPlugin {
@@ -24,14 +22,6 @@ public final class NumismaticVillagerTradesJeiPlugin implements IModPlugin {
             CreateNumismaticVillagerTrades.MODID,
             "villager_trades",
             ProfessionTrades.class);
-
-    private static final List<ResourceLocation> COIN_ITEMS = List.of(
-            ResourceLocation.parse("numismatics:spur"),
-            ResourceLocation.parse("numismatics:bevel"),
-            ResourceLocation.parse("numismatics:sprocket"),
-            ResourceLocation.parse("numismatics:cog"),
-            ResourceLocation.parse("numismatics:crown"),
-            ResourceLocation.parse("numismatics:sun"));
 
     @Override
     public ResourceLocation getPluginUid() {
@@ -45,6 +35,10 @@ public final class NumismaticVillagerTradesJeiPlugin implements IModPlugin {
 
     @Override
     public void registerRecipes(IRecipeRegistration registration) {
+        var coins = TradeViewerPresentation.coinStacks();
+        if (!coins.isEmpty()) {
+            registration.addItemStackInfo(coins, Component.translatable(TradeViewerPresentation.COIN_INFO_DESCRIPTION_KEY));
+        }
         RegistryAccess registryAccess = registryAccess();
         if (registryAccess != null) {
             registration.addRecipes(VILLAGER_TRADES, NumismaticVillagerTrades.buildProfessionTrades(registryAccess));
@@ -53,11 +47,8 @@ public final class NumismaticVillagerTradesJeiPlugin implements IModPlugin {
 
     @Override
     public void registerRecipeCatalysts(IRecipeCatalystRegistration registration) {
-        for (ResourceLocation coinId : COIN_ITEMS) {
-            BuiltInRegistries.ITEM.getOptional(coinId)
-                    .map(ItemStack::new)
-                    .ifPresent(stack -> registration.addRecipeCatalyst(stack, VILLAGER_TRADES));
-        }
+        TradeViewerPresentation.coinStacks()
+                .forEach(stack -> registration.addRecipeCatalyst(stack, VILLAGER_TRADES));
     }
 
     private static RegistryAccess registryAccess() {

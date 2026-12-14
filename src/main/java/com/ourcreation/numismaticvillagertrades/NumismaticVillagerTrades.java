@@ -5,7 +5,7 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.LinkedHashMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -43,9 +43,10 @@ public final class NumismaticVillagerTrades {
     private static final int XP = 0;
     private static final float PRICE_MULTIPLIER = 0.0F;
 
-    private static final Map<String, Integer> COIN_VALUES = Map.of(
-            "numismatics:spur", 1, "numismatics:bevel", 8, "numismatics:sprocket", 16,
-            "numismatics:cog", 64, "numismatics:crown", 512, "numismatics:sun", 4096);
+    private static final Map<ResourceLocation, Integer> COIN_VALUES = Map.of(
+            ResourceLocation.parse("numismatics:spur"), 1, ResourceLocation.parse("numismatics:bevel"), 8,
+            ResourceLocation.parse("numismatics:sprocket"), 16, ResourceLocation.parse("numismatics:cog"), 64,
+            ResourceLocation.parse("numismatics:crown"), 512, ResourceLocation.parse("numismatics:sun"), 4096);
 
     private static final Map<String, Supplier<VillagerProfession>> PROFESSIONS = Map.ofEntries(
             Map.entry("armorer", () -> VillagerProfession.ARMORER),
@@ -63,13 +64,16 @@ public final class NumismaticVillagerTrades {
             Map.entry("weaponsmith", () -> VillagerProfession.WEAPONSMITH),
             Map.entry("miner", CreateNumismaticVillagerTrades.MINER::get));
 
-    private static Map<VillagerProfession, List<TradeGroup>> trades;
+    // Resolve bundled trades once, after the item and profession registries are populated.
+    private static final class Catalog {
+        private static final Map<VillagerProfession, List<TradeSpec>> TRADES = loadTrades();
+    }
 
     private NumismaticVillagerTrades() {
     }
 
     public static void onVillagerTrades(VillagerTradesEvent event) {
-        MerchantOffers offers = buildOffers(event.getType(), event.getRegistryAccess(), RandomSource.create(0L));
+        MerchantOffers offers = buildOffers(event.getType(), event.getRegistryAccess());
         if (offers.isEmpty()) {
             return;
         }
@@ -89,15 +93,7 @@ public final class NumismaticVillagerTrades {
             return;
         }
 
-        List<TradeGroup> groups = trades().get(villager.getVillagerData().getProfession());
-        if (!Config.ENABLE_COIN_TRADES.getAsBoolean() || groups == null || groups.isEmpty()) {
-            return;
-        }
-
-        MerchantOffers offers = buildOffers(groups, villager.level().registryAccess(), villagerTradeRandom(villager));
-        if (!offers.isEmpty()) {
-            villager.overrideOffers(offers);
-        }
+        refreshOffers(villager, villager.level().registryAccess());
     }
 
     public static void onEntityJoinLevel(EntityJoinLevelEvent event) {
@@ -105,81 +101,67 @@ public final class NumismaticVillagerTrades {
             return;
         }
 
-        MerchantOffers offers = buildOffers(villager.getVillagerData().getProfession(), event.getLevel().registryAccess(), villagerTradeRandom(villager));
+        refreshOffers(villager, event.getLevel().registryAccess());
+    }
+
+    private static void refreshOffers(Villager villager, RegistryAccess registryAccess) {
+        MerchantOffers offers = buildOffers(villager.getVillagerData().getProfession(), registryAccess);
         if (!offers.isEmpty()) {
             villager.overrideOffers(offers);
         }
     }
 
-    private static RandomSource villagerTradeRandom(Villager villager) {
-        long seed = villager.getUUID().getMostSignificantBits() ^ villager.getUUID().getLeastSignificantBits();
-        return RandomSource.create(seed);
-    }
-
-    private static MerchantOffers buildOffers(List<TradeGroup> groups, RegistryAccess registryAccess, RandomSource random) {
+    private static MerchantOffers buildOffers(List<TradeSpec> trades, RegistryAccess registryAccess) {
         MerchantOffers offers = new MerchantOffers();
-
-        for (TradeGroup group : groups) {
-            if (group.totalExpRequired() != 0) {
-                continue;
-            }
-
-            int selectedSpecs = Math.min(group.numToSelect(), group.trades().size());
-            for (int i = 0; i < selectedSpecs; i++) {
-                for (MerchantOffer offer : createOffers(group.trades().get(i), registryAccess, random)) {
-                    offers.add(offer);
-                }
-            }
+        offers.ensureCapacity(trades.size());
+        for (TradeSpec trade : trades) {
+            offers.add(trade.createOffer(registryAccess));
         }
-
-        // Use one stable price order for villagers, the browser, and recipe viewers.
-        offers.sort(Comparator.comparingInt(offer -> tradePrice(offer.getBaseCostA())));
         return offers;
     }
 
     public static MerchantOffers buildOffers(VillagerProfession profession, RegistryAccess registryAccess, RandomSource random) {
+        return buildOffers(profession, registryAccess);
+    }
+
+    public static MerchantOffers buildOffers(VillagerProfession profession, RegistryAccess registryAccess) {
         if (!Config.ENABLE_COIN_TRADES.getAsBoolean()) {
             return new MerchantOffers();
         }
 
-        List<TradeGroup> groups = trades().get(profession);
-        if (groups == null || groups.isEmpty()) {
-            return new MerchantOffers();
-        }
-
-        return buildOffers(groups, registryAccess, random);
+        return buildOffers(Catalog.TRADES.getOrDefault(profession, List.of()), registryAccess);
     }
 
     public static List<TradeDisplay> buildTradeDisplays(RegistryAccess registryAccess) {
+        return buildProfessionTrades(registryAccess).stream()
+                .flatMap(profession -> profession.trades().stream())
+                .toList();
+    }
+
+    public static List<ProfessionTrades> buildProfessionTrades(RegistryAccess registryAccess) {
         if (!Config.ENABLE_COIN_TRADES.getAsBoolean()) {
             return List.of();
         }
 
-        List<TradeDisplay> displays = new ArrayList<>();
-        trades().entrySet().stream()
-                .sorted(java.util.Comparator.comparing(entry -> BuiltInRegistries.VILLAGER_PROFESSION.getKey(entry.getKey())))
-                .forEach(entry -> {
+        return Catalog.TRADES.entrySet().stream()
+                .filter(entry -> !entry.getValue().isEmpty())
+                .sorted(Comparator.comparing(entry -> BuiltInRegistries.VILLAGER_PROFESSION.getKey(entry.getKey())))
+                .map(entry -> {
                     ResourceLocation professionId = BuiltInRegistries.VILLAGER_PROFESSION.getKey(entry.getKey());
-                    for (MerchantOffer offer : buildOffers(entry.getValue(), registryAccess, RandomSource.create(0L))) {
+                    List<TradeDisplay> displays = new ArrayList<>(entry.getValue().size());
+                    for (TradeSpec trade : entry.getValue()) {
+                        MerchantOffer offer = trade.createOffer(registryAccess);
                         displays.add(new TradeDisplay(professionId, offer.getBaseCostA(), offer.getCostB(), offer.getResult()));
                     }
-                });
-        return List.copyOf(displays);
-    }
-
-    public static List<ProfessionTrades> buildProfessionTrades(RegistryAccess registryAccess) {
-        Map<ResourceLocation, List<TradeDisplay>> byProfession = new LinkedHashMap<>();
-        for (TradeDisplay display : buildTradeDisplays(registryAccess)) {
-            byProfession.computeIfAbsent(display.professionId(), ignored -> new ArrayList<>()).add(display);
-        }
-        return byProfession.entrySet().stream()
-                .map(entry -> new ProfessionTrades(entry.getKey(), entry.getValue()))
+                    return new ProfessionTrades(professionId, displays);
+                })
                 .toList();
     }
 
-    private static int tradePrice(ItemStack cost) {
-        String coin = BuiltInRegistries.ITEM.getKey(cost.getItem()).toString();
-        return COIN_VALUES.get(coin) * cost.getCount();
+    private static int tradePrice(TradeSpec trade) {
+        CostSpec cost = trade.costA();
+        ResourceLocation coin = BuiltInRegistries.ITEM.getKey(cost.item());
+        return COIN_VALUES.get(coin) * cost.count();
     }
 
     /** Fixed-size native viewer pages keep every offer indexed and visible on its matching page. */
@@ -196,47 +178,12 @@ public final class NumismaticVillagerTrades {
         return List.copyOf(pages);
     }
 
-    private static List<MerchantOffer> createOffers(TradeSpec spec, RegistryAccess registryAccess, RandomSource random) {
-        ItemCost costA = spec.costA().toItemCost();
-        if (costA == null) {
-            return List.of();
-        }
-
-        Optional<ItemCost> costB = Optional.empty();
-        if (spec.costB() != null) {
-            ItemCost itemCostB = spec.costB().toItemCost();
-            if (itemCostB == null) {
-                return List.of();
-            }
-            costB = Optional.of(itemCostB);
-        }
-
-        List<ItemStack> results = createResults(spec.result(), registryAccess, random);
-        List<MerchantOffer> offers = new ArrayList<>();
-        for (ItemStack result : results) {
-            if (!result.isEmpty()) {
-                offers.add(new MerchantOffer(costA, costB, result, spec.maxUses(), XP, PRICE_MULTIPLIER));
-            }
-        }
-        return offers;
-    }
-
-    private static List<ItemStack> createResults(ResultSpec result, RegistryAccess registryAccess, RandomSource random) {
-        if (result.enchantment() != null) {
-            return List.of(createEnchantedBook(result.enchantment(), registryAccess));
-        }
-
-        Optional<Item> item = BuiltInRegistries.ITEM.getOptional(result.id());
-        return item.map(value -> List.of(new ItemStack(value, result.count()))).orElse(List.of());
-    }
-
     private static ItemStack createEnchantedBook(EnchantmentSpec enchantment, RegistryAccess registryAccess) {
         if (registryAccess == null) {
             return new ItemStack(Items.ENCHANTED_BOOK);
         }
 
-        ResourceKey<Enchantment> key = ResourceKey.create(Registries.ENCHANTMENT, enchantment.id());
-        Holder<Enchantment> holder = registryAccess.lookupOrThrow(Registries.ENCHANTMENT).get(key).orElse(null);
+        Holder<Enchantment> holder = registryAccess.lookupOrThrow(Registries.ENCHANTMENT).get(enchantment.key()).orElse(null);
         if (holder == null) {
             return new ItemStack(Items.BOOK);
         }
@@ -244,15 +191,8 @@ public final class NumismaticVillagerTrades {
         return EnchantedBookItem.createForEnchantment(new EnchantmentInstance(holder, enchantment.level()));
     }
 
-    private static Map<VillagerProfession, List<TradeGroup>> trades() {
-        if (trades == null) {
-            trades = loadTrades();
-        }
-        return trades;
-    }
-
-    private static Map<VillagerProfession, List<TradeGroup>> loadTrades() {
-        var builder = new java.util.HashMap<VillagerProfession, List<TradeGroup>>();
+    private static Map<VillagerProfession, List<TradeSpec>> loadTrades() {
+        Map<VillagerProfession, List<TradeSpec>> builder = new HashMap<>();
 
         PROFESSIONS.forEach((name, professionSupplier) -> {
             String path = "data/" + CreateNumismaticVillagerTrades.MODID + "/trades/" + name + ".json";
@@ -263,7 +203,7 @@ public final class NumismaticVillagerTrades {
                 }
 
                 JsonObject root = JsonParser.parseReader(new InputStreamReader(stream, StandardCharsets.UTF_8)).getAsJsonObject();
-                builder.put(professionSupplier.get(), parseTradeGroups(root));
+                builder.put(professionSupplier.get(), parseTrades(root));
             } catch (RuntimeException exception) {
                 CreateNumismaticVillagerTrades.LOGGER.error("Failed to parse villager trade data for {}", name, exception);
             } catch (Exception exception) {
@@ -271,43 +211,53 @@ public final class NumismaticVillagerTrades {
             }
         });
 
-        int count = builder.values().stream()
-                .flatMap(List::stream)
-                .mapToInt(group -> group.trades().size())
-                .sum();
-        CreateNumismaticVillagerTrades.LOGGER.info("Loaded {} numismatic villager trade specs for {} professions.", count, builder.size());
+        int count = builder.values().stream().mapToInt(List::size).sum();
+        CreateNumismaticVillagerTrades.LOGGER.info("Loaded {} available numismatic villager trades for {} professions.", count, builder.size());
         return Map.copyOf(builder);
     }
 
-    private static List<TradeGroup> parseTradeGroups(JsonObject root) {
-        List<TradeGroup> groups = new ArrayList<>();
+    private static List<TradeSpec> parseTrades(JsonObject root) {
+        List<TradeSpec> offers = new ArrayList<>();
 
         for (JsonElement tierElement : root.getAsJsonArray("tiers")) {
             JsonObject tier = tierElement.getAsJsonObject();
-            int totalExpRequired = tier.get("total_exp_required").getAsInt();
-            JsonArray groupArray = tier.getAsJsonArray("groups");
-            for (JsonElement groupElement : groupArray) {
+            if (tier.get("total_exp_required").getAsInt() != 0) {
+                continue;
+            }
+            for (JsonElement groupElement : tier.getAsJsonArray("groups")) {
                 JsonObject group = groupElement.getAsJsonObject();
-                List<TradeSpec> specs = new ArrayList<>();
-                for (JsonElement tradeElement : group.getAsJsonArray("trades")) {
-                    JsonObject trade = tradeElement.getAsJsonObject();
-                    CostSpec costA = parseCost(trade.getAsJsonObject("cost_a"));
-                    CostSpec costB = trade.has("cost_b") ? parseCost(trade.getAsJsonObject("cost_b")) : null;
-                    ResultSpec result = parseResult(trade.getAsJsonObject("result"));
-                    int maxUses = trade.has("max_uses") ? trade.get("max_uses").getAsInt() : Config.MAX_USES.getAsInt();
-                    specs.add(new TradeSpec(costA, costB, result, maxUses));
+                JsonArray trades = group.getAsJsonArray("trades");
+                int selected = Math.min(group.get("num_to_select").getAsInt(), trades.size());
+                for (int index = 0; index < selected; index++) {
+                    TradeSpec trade = parseTrade(trades.get(index).getAsJsonObject());
+                    if (trade != null) {
+                        offers.add(trade);
+                    }
                 }
-
-                groups.add(new TradeGroup(totalExpRequired, group.get("num_to_select").getAsInt(), List.copyOf(specs)));
             }
         }
 
-        return List.copyOf(groups);
+        // The stable sort preserves the authored order for offers at the same price.
+        offers.sort(Comparator.comparingInt(NumismaticVillagerTrades::tradePrice));
+        return List.copyOf(offers);
+    }
+
+    private static TradeSpec parseTrade(JsonObject trade) {
+        CostSpec costA = parseCost(trade.getAsJsonObject("cost_a"));
+        JsonObject secondCost = trade.getAsJsonObject("cost_b");
+        CostSpec costB = secondCost == null ? null : parseCost(secondCost);
+        ResultSpec result = parseResult(trade.getAsJsonObject("result"));
+        if (costA == null || (secondCost != null && costB == null) || result == null) {
+            return null;
+        }
+        int maxUses = trade.has("max_uses") ? trade.get("max_uses").getAsInt() : Config.MAX_USES.getAsInt();
+        return new TradeSpec(costA, costB, result, maxUses);
     }
 
     private static CostSpec parseCost(JsonObject cost) {
         ResourceLocation itemId = ResourceLocation.parse(cost.get("name").getAsString());
-        return new CostSpec(itemId, parseCount(cost));
+        Item item = BuiltInRegistries.ITEM.getOptional(itemId).orElse(null);
+        return item == null ? null : new CostSpec(item, parseCount(cost));
     }
 
     private static ResultSpec parseResult(JsonObject result) {
@@ -318,14 +268,19 @@ public final class NumismaticVillagerTrades {
                 JsonObject function = functionElement.getAsJsonObject();
                 if ("villagerconfig:enchant_randomly".equals(function.get("function").getAsString())) {
                     JsonArray includes = function.getAsJsonArray("include");
-                    enchantment = new EnchantmentSpec(
-                            ResourceLocation.parse(includes.get(0).getAsString()),
+                    ResourceLocation enchantmentId = ResourceLocation.parse(includes.get(0).getAsString());
+                    enchantment = new EnchantmentSpec(ResourceKey.create(Registries.ENCHANTMENT, enchantmentId),
                             function.get("min_level").getAsInt());
                 }
             }
         }
 
-        return new ResultSpec(id, parseCount(result), enchantment);
+        if (enchantment != null) {
+            return new ResultSpec(Items.ENCHANTED_BOOK, 1, enchantment);
+        }
+        Item item = BuiltInRegistries.ITEM.getOptional(id).orElse(null);
+        int count = parseCount(result);
+        return item == null || item == Items.AIR || count <= 0 ? null : new ResultSpec(item, count, null);
     }
 
     private static int parseCount(JsonObject entry) {
@@ -343,23 +298,27 @@ public final class NumismaticVillagerTrades {
         return 1;
     }
 
-    private record TradeGroup(int totalExpRequired, int numToSelect, List<TradeSpec> trades) {
-    }
-
-    private record CostSpec(ResourceLocation itemId, int count) {
+    private record CostSpec(Item item, int count) {
         ItemCost toItemCost() {
-            Optional<Item> item = BuiltInRegistries.ITEM.getOptional(itemId);
-            return item.map(value -> new ItemCost(value, count)).orElse(null);
+            return new ItemCost(item, count);
         }
     }
 
     private record TradeSpec(CostSpec costA, CostSpec costB, ResultSpec result, int maxUses) {
+        MerchantOffer createOffer(RegistryAccess registryAccess) {
+            Optional<ItemCost> secondCost = costB == null ? Optional.empty() : Optional.of(costB.toItemCost());
+            return new MerchantOffer(costA.toItemCost(), secondCost, result.createStack(registryAccess),
+                    maxUses, XP, PRICE_MULTIPLIER);
+        }
     }
 
-    private record ResultSpec(ResourceLocation id, int count, EnchantmentSpec enchantment) {
+    private record ResultSpec(Item item, int count, EnchantmentSpec enchantment) {
+        ItemStack createStack(RegistryAccess registryAccess) {
+            return enchantment == null ? new ItemStack(item, count) : createEnchantedBook(enchantment, registryAccess);
+        }
     }
 
-    private record EnchantmentSpec(ResourceLocation id, int level) {
+    private record EnchantmentSpec(ResourceKey<Enchantment> key, int level) {
     }
 
     public record TradeDisplay(ResourceLocation professionId, ItemStack costA, ItemStack costB, ItemStack result) {

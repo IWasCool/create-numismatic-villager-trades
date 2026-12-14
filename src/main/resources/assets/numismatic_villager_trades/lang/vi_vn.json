@@ -8,5 +8,7 @@
     "gui.numismatic_villager_trades.viewer.villager_trades": "Giao dịch dân làng",
     "entity.minecraft.villager.numismatic_villager_trades.miner": "Thợ mỏ",
     "gui.numismatic_villager_trades.trades.job_site": "Khối nghề nghiệp của dân làng (không bị tiêu hao)",
-    "gui.numismatic_villager_trades.trades.range": "%s-%s / %s"
+    "gui.numismatic_villager_trades.trades.range": "%s-%s / %s",
+    "gui.numismatic_villager_trades.coins.title": "Ti?n xu Numismatics",
+    "gui.numismatic_villager_trades.coins.description": "B?n c? th? d?ng ti?n xu Numismatics ?? giao d?ch v?i d?n l?ng ho?c ng??i ch?i kh?c."
 }

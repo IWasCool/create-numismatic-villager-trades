@@ -7,3 +7,10 @@ gradlew text eol=lf
 # are changed when only line endings change.
 src/generated/**/.cache/* text eol=lf
 src/generated/**/*.json text eol=lf
+
+# Keep packaged text identical across Windows and Unix checkouts.
+LICENSE text eol=lf
+TEMPLATE_LICENSE.txt text eol=lf
+src/main/templates/**/*.toml text eol=lf
+src/main/resources/** text=auto eol=lf
+src/main/resources/data/numismatic_villager_trades/trades/*.json text eol=crlf
