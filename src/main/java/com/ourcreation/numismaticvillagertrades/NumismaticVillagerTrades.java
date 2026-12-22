@@ -4,6 +4,7 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -18,13 +19,12 @@ import com.google.gson.JsonParser;
 
 import net.minecraft.core.Holder;
 import net.minecraft.core.RegistryAccess;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.InteractionHand;
-import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.entity.npc.VillagerProfession;
 import net.minecraft.world.item.EnchantedBookItem;
 import net.minecraft.world.item.Item;
@@ -35,8 +35,6 @@ import net.minecraft.world.item.enchantment.EnchantmentInstance;
 import net.minecraft.world.item.trading.ItemCost;
 import net.minecraft.world.item.trading.MerchantOffer;
 import net.minecraft.world.item.trading.MerchantOffers;
-import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
-import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.village.VillagerTradesEvent;
 
 public final class NumismaticVillagerTrades {
@@ -67,6 +65,10 @@ public final class NumismaticVillagerTrades {
     // Resolve bundled trades once, after the item and profession registries are populated.
     private static final class Catalog {
         private static final Map<VillagerProfession, List<TradeSpec>> TRADES = loadTrades();
+        private static final List<ResourceLocation> IDS = TRADES.entrySet().stream()
+                .filter(entry -> !entry.getValue().isEmpty())
+                .map(entry -> BuiltInRegistries.VILLAGER_PROFESSION.getKey(entry.getKey()))
+                .sorted().toList();
     }
 
     private NumismaticVillagerTrades() {
@@ -80,42 +82,58 @@ public final class NumismaticVillagerTrades {
 
         // Trade viewers read this table instead of the offers on a particular villager.
         // Publish the same marketplace offers, including the miner, at the novice level.
-        event.getTrades().values().forEach(List::clear);
-        offers.forEach(offer -> event.getTrades().get(1).add((entity, random) -> offer.copy()));
+        if (Config.REPLACE_VANILLA_TRADES.getAsBoolean()) {
+            event.getTrades().values().forEach(List::clear);
+        }
+        var novice = event.getTrades().get(1);
+        offers.forEach(offer -> novice.add((entity, random) -> offer.copy()));
     }
 
-    public static void onPlayerInteract(PlayerInteractEvent.EntityInteract event) {
-        if (event.getHand() != InteractionHand.MAIN_HAND || event.getLevel().isClientSide()) {
-            return;
+    /** Called only when generating or reading offers. Keep stock and demand on unchanged trades. */
+    public static boolean populateOffers(VillagerProfession profession, RegistryAccess registryAccess, MerchantOffers offers) {
+        if (!Config.ENABLE_COIN_TRADES.getAsBoolean() || !Config.REPLACE_VANILLA_TRADES.getAsBoolean()) {
+            return false;
+        }
+        List<TradeSpec> trades = Catalog.TRADES.get(profession);
+        if (trades == null || trades.isEmpty()) return false;
+
+        // Saved NPCs may have hand-authored or mixed inventories. Only migrate coin catalogs.
+        for (MerchantOffer offer : offers) {
+            if (offer.getXp() != XP || offer.getPriceMultiplier() != PRICE_MULTIPLIER
+                    || !COIN_VALUES.containsKey(BuiltInRegistries.ITEM.getKey(offer.getBaseCostA().getItem()))) {
+                return false;
+            }
         }
 
-        if (!(event.getTarget() instanceof Villager villager) || villager.isBaby()) {
-            return;
+        offers.ensureCapacity(trades.size());
+        int defaultUses = Config.MAX_USES.getAsInt();
+        for (int i = 0; i < trades.size(); i++) {
+            TradeSpec trade = trades.get(i);
+            // Normally the row is already in place. Only search ahead when migrating an older catalog.
+            int match = i;
+            while (match < offers.size() && !trade.matches(offers.get(match))) match++;
+            if (match == offers.size()) {
+                offers.add(i, trade.createOffer(registryAccess, defaultUses));
+            } else {
+                if (match != i) Collections.swap(offers, i, match);
+                MerchantOffer saved = offers.get(i);
+                int limit = trade.limit(defaultUses);
+                if (saved.getMaxUses() != limit) {
+                    offers.set(i, new MerchantOffer(saved.getItemCostA(), saved.getItemCostB(), saved.getResult(),
+                            saved.getUses(), limit, XP, PRICE_MULTIPLIER, saved.getDemand()));
+                }
+            }
         }
-
-        refreshOffers(villager, villager.level().registryAccess());
-    }
-
-    public static void onEntityJoinLevel(EntityJoinLevelEvent event) {
-        if (event.getLevel().isClientSide() || !(event.getEntity() instanceof Villager villager) || villager.isBaby()) {
-            return;
-        }
-
-        refreshOffers(villager, event.getLevel().registryAccess());
-    }
-
-    private static void refreshOffers(Villager villager, RegistryAccess registryAccess) {
-        MerchantOffers offers = buildOffers(villager.getVillagerData().getProfession(), registryAccess);
-        if (!offers.isEmpty()) {
-            villager.overrideOffers(offers);
-        }
+        if (offers.size() > trades.size()) offers.subList(trades.size(), offers.size()).clear();
+        return true;
     }
 
     private static MerchantOffers buildOffers(List<TradeSpec> trades, RegistryAccess registryAccess) {
         MerchantOffers offers = new MerchantOffers();
         offers.ensureCapacity(trades.size());
+        int defaultUses = Config.MAX_USES.getAsInt();
         for (TradeSpec trade : trades) {
-            offers.add(trade.createOffer(registryAccess));
+            offers.add(trade.createOffer(registryAccess, defaultUses));
         }
         return offers;
     }
@@ -138,24 +156,21 @@ public final class NumismaticVillagerTrades {
                 .toList();
     }
 
-    public static List<ProfessionTrades> buildProfessionTrades(RegistryAccess registryAccess) {
-        if (!Config.ENABLE_COIN_TRADES.getAsBoolean()) {
-            return List.of();
-        }
+    public static List<ResourceLocation> professionIds() {
+        return Config.ENABLE_COIN_TRADES.getAsBoolean() ? Catalog.IDS : List.of();
+    }
 
-        return Catalog.TRADES.entrySet().stream()
-                .filter(entry -> !entry.getValue().isEmpty())
-                .sorted(Comparator.comparing(entry -> BuiltInRegistries.VILLAGER_PROFESSION.getKey(entry.getKey())))
-                .map(entry -> {
-                    ResourceLocation professionId = BuiltInRegistries.VILLAGER_PROFESSION.getKey(entry.getKey());
-                    List<TradeDisplay> displays = new ArrayList<>(entry.getValue().size());
-                    for (TradeSpec trade : entry.getValue()) {
-                        MerchantOffer offer = trade.createOffer(registryAccess);
-                        displays.add(new TradeDisplay(professionId, offer.getBaseCostA(), offer.getCostB(), offer.getResult()));
-                    }
-                    return new ProfessionTrades(professionId, displays);
-                })
-                .toList();
+    public static List<ProfessionTrades> buildProfessionTrades(RegistryAccess registryAccess) {
+        return professionIds().stream().map(id -> {
+            var trades = Catalog.TRADES.get(BuiltInRegistries.VILLAGER_PROFESSION.get(id));
+            List<TradeDisplay> displays = new ArrayList<>(trades.size());
+            for (TradeSpec trade : trades) {
+                displays.add(new TradeDisplay(id, trade.costA().stack(),
+                        trade.costB() == null ? ItemStack.EMPTY : trade.costB().stack(),
+                        trade.result().createStack(registryAccess)));
+            }
+            return new ProfessionTrades(id, displays);
+        }).toList();
     }
 
     private static int tradePrice(TradeSpec trade) {
@@ -164,7 +179,8 @@ public final class NumismaticVillagerTrades {
         return COIN_VALUES.get(coin) * cost.count();
     }
 
-    /** Fixed-size native viewer pages keep every offer indexed and visible on its matching page. */
+    /** Legacy partitioning helper. Native viewers register the entire profession. */
+    @Deprecated
     public static List<TradePage> buildTradePages(RegistryAccess registryAccess, int pageSize) {
         if (pageSize < 1) throw new IllegalArgumentException("Page size must be positive");
         List<TradePage> pages = new ArrayList<>();
@@ -250,7 +266,8 @@ public final class NumismaticVillagerTrades {
         if (costA == null || (secondCost != null && costB == null) || result == null) {
             return null;
         }
-        int maxUses = trade.has("max_uses") ? trade.get("max_uses").getAsInt() : Config.MAX_USES.getAsInt();
+        // Resolve the configurable default when creating offers, not when the catalog first loads.
+        int maxUses = trade.has("max_uses") ? trade.get("max_uses").getAsInt() : 0;
         return new TradeSpec(costA, costB, result, maxUses);
     }
 
@@ -299,20 +316,47 @@ public final class NumismaticVillagerTrades {
     }
 
     private record CostSpec(Item item, int count) {
+        ItemStack stack() {
+            return new ItemStack(item, count);
+        }
+
+        boolean matches(ItemStack stack) {
+            return stack.is(item) && stack.getCount() == count;
+        }
+
         ItemCost toItemCost() {
             return new ItemCost(item, count);
         }
     }
 
     private record TradeSpec(CostSpec costA, CostSpec costB, ResultSpec result, int maxUses) {
-        MerchantOffer createOffer(RegistryAccess registryAccess) {
+        int limit(int defaultUses) {
+            return maxUses == 0 ? defaultUses : maxUses;
+        }
+
+        boolean matches(MerchantOffer offer) {
+            return costA.matches(offer.getBaseCostA())
+                    && (costB == null ? offer.getCostB().isEmpty() : costB.matches(offer.getCostB()))
+                    && result.matches(offer.getResult());
+        }
+
+        MerchantOffer createOffer(RegistryAccess registryAccess, int defaultUses) {
             Optional<ItemCost> secondCost = costB == null ? Optional.empty() : Optional.of(costB.toItemCost());
             return new MerchantOffer(costA.toItemCost(), secondCost, result.createStack(registryAccess),
-                    maxUses, XP, PRICE_MULTIPLIER);
+                    limit(defaultUses), XP, PRICE_MULTIPLIER);
         }
     }
 
     private record ResultSpec(Item item, int count, EnchantmentSpec enchantment) {
+        boolean matches(ItemStack stack) {
+            if (!stack.is(item) || stack.getCount() != count) return false;
+            if (enchantment == null) return true;
+            var stored = stack.get(DataComponents.STORED_ENCHANTMENTS);
+            if (stored == null || stored.size() != 1) return false;
+            var holder = stored.keySet().iterator().next();
+            return holder.is(enchantment.key()) && stored.getLevel(holder) == enchantment.level();
+        }
+
         ItemStack createStack(RegistryAccess registryAccess) {
             return enchantment == null ? new ItemStack(item, count) : createEnchantedBook(enchantment, registryAccess);
         }
@@ -332,6 +376,12 @@ public final class NumismaticVillagerTrades {
     public record ProfessionTrades(ResourceLocation professionId, List<TradeDisplay> trades) {
         public ProfessionTrades {
             trades = List.copyOf(trades);
+        }
+
+        // Keep the original first-page ID so existing bookmarks still resolve.
+        public ResourceLocation id() {
+            return ResourceLocation.fromNamespaceAndPath(CreateNumismaticVillagerTrades.MODID,
+                    "/villager_trades/" + professionId.getNamespace() + "/" + professionId.getPath() + "/0000");
         }
     }
 

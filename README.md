@@ -12,6 +12,16 @@ Create: Numismatics Villager Trades makes villagers sell goods, equipment, and r
 
 For Minecraft 1.21.1 on NeoForge with Create: Numismatics and Create. Villagers Reborn supplies its NPC models for supported trade previews. Create: Item Sink is an optional way to earn coins for purchases.
 
+## v1.1.0 Update Log
+
+- Added scrollable trade lists to EMI and REI, matching JEI.
+- Improved trade list scaling on smaller screens.
+- Optimized villager interactions and recipe viewer performance.
+- Fixed existing villagers losing trade stock when offers are updated.
+- Fixed the replaceVanillaTrades configuration option.
+- Improved compatibility with custom villager trades.
+- Added Minecraft’s vanilla villager trading scrollbar to all three recipe viewers.
+
 ## v1.0.1 Update Log
 
 - Expanded support for JEI, EMI, and REI with coin information entries.

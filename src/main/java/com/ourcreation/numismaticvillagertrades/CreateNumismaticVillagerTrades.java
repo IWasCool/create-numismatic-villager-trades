@@ -52,7 +52,5 @@ public class CreateNumismaticVillagerTrades {
 
         modContainer.registerConfig(ModConfig.Type.COMMON, Config.SPEC);
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, NumismaticVillagerTrades::onVillagerTrades);
-        NeoForge.EVENT_BUS.addListener(NumismaticVillagerTrades::onPlayerInteract);
-        NeoForge.EVENT_BUS.addListener(NumismaticVillagerTrades::onEntityJoinLevel);
     }
 }

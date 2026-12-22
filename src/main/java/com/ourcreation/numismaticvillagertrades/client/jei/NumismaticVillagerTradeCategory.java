@@ -1,20 +1,20 @@
 package com.ourcreation.numismaticvillagertrades.client.jei;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
-
-import org.joml.Quaternionf;
-import org.joml.Vector3f;
+import java.util.Objects;
+import java.util.Optional;
 
 import com.ourcreation.numismaticvillagertrades.CreateNumismaticVillagerTrades;
 import com.ourcreation.numismaticvillagertrades.NumismaticVillagerTrades.ProfessionTrades;
 import com.ourcreation.numismaticvillagertrades.client.viewer.TradeViewerPresentation;
 import com.ourcreation.numismaticvillagertrades.client.jei.VillagerTradeListWidget.TradeRow;
-import com.ourcreation.numismaticvillagertrades.compat.VillagerPreviewFactory;
 
 import mezz.jei.api.constants.VanillaTypes;
 import mezz.jei.api.gui.builder.IRecipeLayoutBuilder;
 import mezz.jei.api.gui.drawable.IDrawable;
+import mezz.jei.api.gui.ingredient.IRecipeSlotDrawable;
 import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
 import mezz.jei.api.gui.widgets.IRecipeExtrasBuilder;
 import mezz.jei.api.gui.widgets.IRecipeWidget;
@@ -25,13 +25,10 @@ import mezz.jei.api.recipe.category.IRecipeCategory;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.navigation.ScreenPosition;
-import net.minecraft.client.gui.screens.inventory.InventoryScreen;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 
 public final class NumismaticVillagerTradeCategory implements IRecipeCategory<ProfessionTrades> {
     private static final int WIDTH = 180;
@@ -42,7 +39,7 @@ public final class NumismaticVillagerTradeCategory implements IRecipeCategory<Pr
     private final IDrawable slot;
 
     public NumismaticVillagerTradeCategory(IGuiHelper guiHelper) {
-        this.icon = guiHelper.createDrawableItemStack(iconStack());
+        this.icon = guiHelper.createDrawableItemStack(TradeViewerPresentation.iconStack());
         this.arrow = guiHelper.getRecipeArrow();
         this.slot = guiHelper.getSlotDrawable();
     }
@@ -102,21 +99,24 @@ public final class NumismaticVillagerTradeCategory implements IRecipeCategory<Pr
 
     @Override
     public void createRecipeExtras(IRecipeExtrasBuilder builder, ProfessionTrades recipe, IFocusGroup focuses) {
-        var recipeSlots = builder.getRecipeSlots();
-        List<TradeRow> rows = new ArrayList<>();
+        // JEI's findSlotByName scans the whole slot list. Index it once for long professions.
+        var slots = new HashMap<String, IRecipeSlotDrawable>();
+        for (var slot : builder.getRecipeSlots().getSlots()) {
+            slot.getSlotName().ifPresent(name -> slots.put(name, slot));
+        }
+        List<TradeRow> rows = new ArrayList<>(recipe.trades().size());
         for (int row = 0; row < recipe.trades().size(); row++) {
             rows.add(new TradeRow(
-                    recipeSlots.findSlotByName(slotName(row, "cost_a")).orElseThrow(),
-                    recipeSlots.findSlotByName(slotName(row, "cost_b")),
-                    recipeSlots.findSlotByName(slotName(row, "result")).orElseThrow()));
+                    Objects.requireNonNull(slots.get(slotName(row, "cost_a"))),
+                    Optional.ofNullable(slots.get(slotName(row, "cost_b"))),
+                    Objects.requireNonNull(slots.get(slotName(row, "result")))));
         }
         var tradeList = new VillagerTradeListWidget(rows, arrow, focusedRow(recipe, focuses));
         builder.addSlottedWidget(tradeList, rows.stream().flatMap(row -> row.slots().stream()).toList());
         builder.addGuiEventListener(tradeList);
 
-        var level = Minecraft.getInstance().level;
-        if (level != null) {
-            var villager = VillagerPreviewFactory.create(level, recipe.professionId());
+        var villager = TradeViewerPresentation.createPortrait(recipe.professionId());
+        if (villager != null) {
             builder.addWidget(new VillagerPortrait(villager));
         }
     }
@@ -137,6 +137,7 @@ public final class NumismaticVillagerTradeCategory implements IRecipeCategory<Pr
 
     private static int focusedRow(ProfessionTrades recipe, IFocusGroup focuses) {
         var itemFocuses = focuses.getFocuses(VanillaTypes.ITEM_STACK).toList();
+        if (itemFocuses.isEmpty()) return -1;
         for (int row = 0; row < recipe.trades().size(); row++) {
             var trade = recipe.trades().get(row);
             if (itemFocuses.stream().anyMatch(focus -> {
@@ -162,25 +163,7 @@ public final class NumismaticVillagerTradeCategory implements IRecipeCategory<Pr
 
         @Override
         public void drawWidget(GuiGraphics guiGraphics, double mouseX, double mouseY) {
-            float yaw = (float) Math.atan((33 - mouseX) / 40);
-            float pitch = (float) Math.atan((68 - mouseY) / 40);
-            villager.yBodyRot = 180 + yaw * 20;
-            villager.setYRot(180 + yaw * 40);
-            villager.setXRot(-pitch * 20);
-            villager.yHeadRot = villager.getYRot();
-            villager.yHeadRotO = villager.yHeadRot;
-            Quaternionf camera = new Quaternionf().rotateX(pitch * (float) (Math.PI / 9));
-            // The lower-level renderer respects JEI's translated pose without applying
-            // the inventory screen helper's absolute screen-coordinate scissor.
-            InventoryScreen.renderEntityInInventory(guiGraphics, 33, 68, 38,
-                    new Vector3f(0, villager.getBbHeight() / 2 + 0.0625F, 0),
-                    new Quaternionf().rotateZ((float) Math.PI).mul(camera), camera, villager);
+            TradeViewerPresentation.drawPortrait(guiGraphics, villager, mouseX, mouseY);
         }
-    }
-
-    private static ItemStack iconStack() {
-        return BuiltInRegistries.ITEM.getOptional(ResourceLocation.parse("numismatics:crown"))
-                .map(ItemStack::new)
-                .orElseGet(() -> new ItemStack(Items.EMERALD));
     }
 }

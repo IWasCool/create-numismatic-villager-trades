@@ -8,6 +8,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import com.ourcreation.numismaticvillagertrades.NumismaticVillagerTrades;
 
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.npc.AbstractVillager;
 import net.minecraft.world.entity.npc.Villager;
@@ -26,14 +27,18 @@ public abstract class VillagerTradeMixin extends AbstractVillager {
 
     @Inject(method = "updateTrades", at = @At("HEAD"), cancellable = true)
     private void numismaticVillagerTrades$updateTrades(CallbackInfo callbackInfo) {
-        MerchantOffers offers = NumismaticVillagerTrades.buildOffers(
-                getVillagerData().getProfession(),
-                registryAccess());
-
-        if (!offers.isEmpty()) {
-            getOffers().clear();
-            getOffers().addAll(offers);
+        MerchantOffers current = offers == null ? new MerchantOffers() : offers;
+        if (NumismaticVillagerTrades.populateOffers(getVillagerData().getProfession(), registryAccess(), current)) {
+            offers = current;
             callbackInfo.cancel();
+        }
+    }
+
+    @Inject(method = "readAdditionalSaveData", at = @At("TAIL"))
+    private void numismaticVillagerTrades$loadOffers(CompoundTag tag, CallbackInfo callbackInfo) {
+        // Fresh villagers still generate offers lazily in getOffers(). Never generate them on the client.
+        if (offers != null && !offers.isEmpty() && !level().isClientSide() && !isBaby()) {
+            NumismaticVillagerTrades.populateOffers(getVillagerData().getProfession(), registryAccess(), offers);
         }
     }
 }

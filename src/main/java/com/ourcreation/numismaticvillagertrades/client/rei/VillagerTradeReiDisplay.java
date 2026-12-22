@@ -4,7 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
-import com.ourcreation.numismaticvillagertrades.NumismaticVillagerTrades.TradePage;
+import com.ourcreation.numismaticvillagertrades.NumismaticVillagerTrades.ProfessionTrades;
 import com.ourcreation.numismaticvillagertrades.client.viewer.TradeViewerPresentation;
 
 import me.shedaniel.rei.api.common.category.CategoryIdentifier;
@@ -13,15 +13,15 @@ import me.shedaniel.rei.api.common.entry.EntryIngredient;
 import me.shedaniel.rei.api.common.util.EntryStacks;
 
 public final class VillagerTradeReiDisplay extends BasicDisplay {
-    private final TradePage page;
+    private final ProfessionTrades profession;
 
-    public VillagerTradeReiDisplay(TradePage page) {
-        super(inputs(page), page.trades().stream().map(trade -> EntryIngredient.of(EntryStacks.of(trade.result()))).toList(),
-                Optional.of(page.id()));
-        this.page = page;
+    public VillagerTradeReiDisplay(ProfessionTrades profession) {
+        super(inputs(profession), profession.trades().stream().map(trade -> EntryIngredient.of(EntryStacks.of(trade.result()))).toList(),
+                Optional.of(profession.id()));
+        this.profession = profession;
     }
 
-    public TradePage page() { return page; }
+    public ProfessionTrades profession() { return profession; }
 
     @Override
     public CategoryIdentifier<?> getCategoryIdentifier() {
@@ -32,13 +32,13 @@ public final class VillagerTradeReiDisplay extends BasicDisplay {
     @Override
     public List<EntryIngredient> getRequiredEntries() { return List.of(); }
 
-    private static List<EntryIngredient> inputs(TradePage page) {
+    private static List<EntryIngredient> inputs(ProfessionTrades profession) {
         List<EntryIngredient> result = new ArrayList<>();
-        page.trades().forEach(trade -> {
+        profession.trades().forEach(trade -> {
             result.add(EntryIngredient.of(EntryStacks.of(trade.costA())));
             if (!trade.costB().isEmpty()) result.add(EntryIngredient.of(EntryStacks.of(trade.costB())));
         });
-        TradeViewerPresentation.jobSites(page.professionId())
+        TradeViewerPresentation.jobSites(profession.professionId())
                 .forEach(stack -> result.add(EntryIngredient.of(EntryStacks.of(stack))));
         return List.copyOf(result);
     }

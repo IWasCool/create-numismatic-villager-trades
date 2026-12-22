@@ -4,6 +4,8 @@ import java.util.List;
 import java.util.Optional;
 
 import com.ourcreation.numismaticvillagertrades.CreateNumismaticVillagerTrades;
+import com.ourcreation.numismaticvillagertrades.client.viewer.TradeListScrollState;
+import com.ourcreation.numismaticvillagertrades.client.viewer.TradeScrollbar;
 
 import mezz.jei.api.gui.drawable.IDrawable;
 import mezz.jei.api.gui.ingredient.IRecipeSlotDrawable;
@@ -21,7 +23,7 @@ final class VillagerTradeListWidget implements ISlottedRecipeWidget, IJeiGuiEven
     private static final int ROW_HEIGHT = 20;
     private static final int WIDTH = 108;
     private static final int HEIGHT = ROW_HEIGHT * VISIBLE_ROWS;
-    private static final int SCROLLBAR_X = WIDTH - 6;
+    private static final int SCROLLBAR_X = WIDTH - TradeScrollbar.WIDTH - 1;
     private static final ScreenPosition POSITION = new ScreenPosition(72, 20);
 
     private final List<TradeRow> rows;
@@ -29,13 +31,16 @@ final class VillagerTradeListWidget implements ISlottedRecipeWidget, IJeiGuiEven
     private final TradeListScrollState scroll;
     private final int focusedRow;
     private boolean dragging;
-    private double grabOffset;
+    private final TradeScrollbar scrollbar;
+    private int positionedRow = -1;
+    private Component range;
 
     VillagerTradeListWidget(List<TradeRow> rows, IDrawable arrow, int focusedRow) {
         this.rows = List.copyOf(rows);
         this.arrow = arrow;
         this.focusedRow = focusedRow;
         this.scroll = new TradeListScrollState(rows.size(), VISIBLE_ROWS);
+        scrollbar = new TradeScrollbar(scroll, HEIGHT);
         scroll.reveal(focusedRow);
         positionSlots();
     }
@@ -57,9 +62,6 @@ final class VillagerTradeListWidget implements ISlottedRecipeWidget, IJeiGuiEven
 
     @Override
     public void drawWidget(GuiGraphics guiGraphics, double mouseX, double mouseY) {
-        if (!Minecraft.getInstance().mouseHandler.isLeftPressed()) {
-            dragging = false;
-        }
         for (int index = scroll.firstRow(); index < scroll.endRow(); index++) {
             int y = (index - scroll.firstRow()) * ROW_HEIGHT;
             if (index == focusedRow) {
@@ -73,17 +75,9 @@ final class VillagerTradeListWidget implements ISlottedRecipeWidget, IJeiGuiEven
             }
         }
 
-        if (scroll.hasOverflow()) {
-            guiGraphics.fill(SCROLLBAR_X, 0, WIDTH, HEIGHT, 0xFF555555);
-            int top = thumbTop();
-            guiGraphics.fill(SCROLLBAR_X, top, WIDTH, top + thumbHeight(), 0xFF999999);
-            guiGraphics.fill(SCROLLBAR_X + 1, top + 1, WIDTH - 1, top + thumbHeight() - 1,
-                    dragging ? 0xFFFFFFFF : 0xFFDDDDDD);
-        }
+        scrollbar.draw(guiGraphics, SCROLLBAR_X, 0);
 
         var font = Minecraft.getInstance().font;
-        Component range = Component.translatable("gui." + CreateNumismaticVillagerTrades.MODID + ".trades.range",
-                scroll.firstRow() + 1, scroll.endRow(), rows.size());
         guiGraphics.drawString(font, range, (SCROLLBAR_X - font.width(range)) / 2, HEIGHT + 5, 0xFF606060, false);
     }
 
@@ -92,7 +86,8 @@ final class VillagerTradeListWidget implements ISlottedRecipeWidget, IJeiGuiEven
         if (mouseX < 0 || mouseX >= SCROLLBAR_X - 2 || mouseY < 0 || mouseY >= HEIGHT) {
             return Optional.empty();
         }
-        for (int index = scroll.firstRow(); index < scroll.endRow(); index++) {
+        int index = scroll.firstRow() + (int) (mouseY / ROW_HEIGHT);
+        if (index < scroll.endRow()) {
             for (var slot : rows.get(index).slots()) {
                 if (slot.isMouseOver(mouseX, mouseY)) {
                     return Optional.of(new RecipeSlotUnderMouse(slot, POSITION));
@@ -121,10 +116,9 @@ final class VillagerTradeListWidget implements ISlottedRecipeWidget, IJeiGuiEven
         if (!scroll.hasOverflow() || mouseX < SCROLLBAR_X || mouseX >= WIDTH) {
             return false;
         }
-        int top = thumbTop();
-        grabOffset = mouseY >= top && mouseY < top + thumbHeight() ? mouseY - top : thumbHeight() / 2.0;
         dragging = true;
-        dragThumb(mouseY);
+        scrollbar.grab(mouseY);
+        positionSlots();
         return true;
     }
 
@@ -133,7 +127,8 @@ final class VillagerTradeListWidget implements ISlottedRecipeWidget, IJeiGuiEven
         if (button != 0 || !dragging) {
             return false;
         }
-        dragThumb(mouseY);
+        scrollbar.drag(mouseY);
+        positionSlots();
         return true;
     }
 
@@ -146,20 +141,11 @@ final class VillagerTradeListWidget implements ISlottedRecipeWidget, IJeiGuiEven
         return true;
     }
 
-    private int thumbHeight() {
-        return Math.max(12, HEIGHT * VISIBLE_ROWS / rows.size());
-    }
-
-    private int thumbTop() {
-        return (int) Math.round((HEIGHT - thumbHeight()) * scroll.fraction());
-    }
-
-    private void dragThumb(double mouseY) {
-        scroll.scrollToFraction((mouseY - grabOffset) / (HEIGHT - thumbHeight()));
-        positionSlots();
-    }
-
     private void positionSlots() {
+        if (positionedRow == scroll.firstRow()) return;
+        positionedRow = scroll.firstRow();
+        range = Component.translatable("gui." + CreateNumismaticVillagerTrades.MODID + ".trades.range",
+                positionedRow + 1, scroll.endRow(), rows.size());
         for (int index = scroll.firstRow(); index < scroll.endRow(); index++) {
             int y = (index - scroll.firstRow()) * ROW_HEIGHT + 2;
             TradeRow row = rows.get(index);
@@ -169,9 +155,11 @@ final class VillagerTradeListWidget implements ISlottedRecipeWidget, IJeiGuiEven
         }
     }
 
-    record TradeRow(IRecipeSlotDrawable costA, Optional<IRecipeSlotDrawable> costB, IRecipeSlotDrawable result) {
-        List<IRecipeSlotDrawable> slots() {
-            return costB.map(second -> List.of(costA, second, result)).orElseGet(() -> List.of(costA, result));
+    record TradeRow(IRecipeSlotDrawable costA, Optional<IRecipeSlotDrawable> costB,
+            IRecipeSlotDrawable result, List<IRecipeSlotDrawable> slots) {
+        TradeRow(IRecipeSlotDrawable costA, Optional<IRecipeSlotDrawable> costB, IRecipeSlotDrawable result) {
+            this(costA, costB, result, costB.isPresent()
+                    ? List.of(costA, costB.get(), result) : List.of(costA, result));
         }
     }
 }

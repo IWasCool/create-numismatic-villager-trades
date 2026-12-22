@@ -25,8 +25,8 @@ public final class NumismaticVillagerTradesReiPlugin implements REIClientPlugin 
         registry.add(new VillagerTradeReiCategory());
         var level = Minecraft.getInstance().level;
         if (level != null) {
-            NumismaticVillagerTrades.buildProfessionTrades(level.registryAccess()).stream()
-                    .flatMap(profession -> TradeViewerPresentation.jobSites(profession.professionId()).stream())
+            NumismaticVillagerTrades.professionIds().stream()
+                    .flatMap(id -> TradeViewerPresentation.jobSites(id).stream())
                     .forEach(stack -> registry.addWorkstations(CATEGORY, EntryStacks.of(stack)));
         }
     }
@@ -41,7 +41,7 @@ public final class NumismaticVillagerTradesReiPlugin implements REIClientPlugin 
         }
         var level = Minecraft.getInstance().level;
         if (level == null) return;
-        NumismaticVillagerTrades.buildTradePages(level.registryAccess(), TradeViewerPresentation.PAGE_SIZE)
-                .forEach(page -> registry.add(new VillagerTradeReiDisplay(page)));
+        NumismaticVillagerTrades.buildProfessionTrades(level.registryAccess())
+                .forEach(profession -> registry.add(new VillagerTradeReiDisplay(profession)));
     }
 }

@@ -7,6 +7,7 @@
     "VillagerTradeMixin"
   ],
   "client": [
+    "client.EmiLookupMixin",
     "client.MerchantTradeButtonMixin"
   ],
   "injectors": {

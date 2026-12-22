@@ -42,10 +42,10 @@ public final class NumismaticVillagerTradesEmiPlugin implements EmiPlugin {
         registry.addCategory(category);
         var level = Minecraft.getInstance().level;
         if (level == null) return;
-        var pages = NumismaticVillagerTrades.buildTradePages(level.registryAccess(), TradeViewerPresentation.PAGE_SIZE);
-        for (var page : pages) registry.addRecipe(new VillagerTradeEmiRecipe(category, page));
-        pages.stream().map(page -> page.professionId()).distinct()
-                .flatMap(id -> TradeViewerPresentation.jobSites(id).stream())
-                .forEach(stack -> registry.addWorkstation(category, EmiStack.of(stack)));
+        for (var profession : NumismaticVillagerTrades.buildProfessionTrades(level.registryAccess())) {
+            var sites = TradeViewerPresentation.jobSites(profession.professionId());
+            registry.addRecipe(new VillagerTradeEmiRecipe(category, profession, sites));
+            sites.forEach(site -> registry.addWorkstation(category, EmiStack.of(site)));
+        }
     }
 }

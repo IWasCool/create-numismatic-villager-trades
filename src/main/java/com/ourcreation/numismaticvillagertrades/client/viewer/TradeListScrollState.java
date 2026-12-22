@@ -1,40 +1,40 @@
-package com.ourcreation.numismaticvillagertrades.client.jei;
+package com.ourcreation.numismaticvillagertrades.client.viewer;
 
-final class TradeListScrollState {
+public final class TradeListScrollState {
     private final int totalRows;
     private final int visibleRows;
     private double offset;
 
-    TradeListScrollState(int totalRows, int visibleRows) {
+    public TradeListScrollState(int totalRows, int visibleRows) {
         this.totalRows = totalRows;
         this.visibleRows = visibleRows;
     }
 
-    int firstRow() {
+    public int firstRow() {
         return (int) Math.round(offset);
     }
 
-    int endRow() {
+    public int endRow() {
         return Math.min(firstRow() + visibleRows, totalRows);
     }
 
-    boolean hasOverflow() {
+    public boolean hasOverflow() {
         return totalRows > visibleRows;
     }
 
-    double fraction() {
+    public double fraction() {
         return hasOverflow() ? offset / (totalRows - visibleRows) : 0;
     }
 
-    void scroll(double wheelDelta) {
+    public void scroll(double wheelDelta) {
         setOffset(offset - wheelDelta);
     }
 
-    void scrollToFraction(double fraction) {
+    public void scrollToFraction(double fraction) {
         setOffset(fraction * Math.max(0, totalRows - visibleRows));
     }
 
-    void reveal(int row) {
+    public void reveal(int row) {
         setOffset(row);
     }
 

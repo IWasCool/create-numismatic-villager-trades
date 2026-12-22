@@ -6,7 +6,6 @@ import java.util.Optional;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
-import com.ourcreation.numismaticvillagertrades.NumismaticVillagerTrades.TradePage;
 import com.ourcreation.numismaticvillagertrades.compat.VillagerPreviewFactory;
 
 import net.minecraft.client.Minecraft;
@@ -27,7 +26,7 @@ public final class TradeViewerPresentation {
     public static final String COIN_INFO_DESCRIPTION_KEY = "gui.numismatic_villager_trades.coins.description";
     public static final int WIDTH = 180;
     public static final int HEIGHT = 154;
-    public static final int PAGE_SIZE = 6;
+    public static final int VISIBLE_ROWS = 6;
     private static final List<ResourceLocation> COIN_ITEMS = List.of(
             ResourceLocation.parse("numismatics:spur"),
             ResourceLocation.parse("numismatics:bevel"),
@@ -82,19 +81,5 @@ public final class TradeViewerPresentation {
         InventoryScreen.renderEntityInInventory(graphics, 33, 68, 38,
                 new Vector3f(0, villager.getBbHeight() / 2 + 0.0625F, 0),
                 new Quaternionf().rotateZ((float) Math.PI).mul(camera), camera, villager);
-    }
-
-    public static void drawPage(GuiGraphics graphics, TradePage page, Villager portrait, double mouseX, double mouseY) {
-        var font = Minecraft.getInstance().font;
-        String title = font.plainSubstrByWidth(professionName(page.professionId()).getString(), WIDTH - 8);
-        graphics.drawString(font, title, (WIDTH - font.width(title)) / 2, 4, 0xFF404040, false);
-        graphics.fill(67, 20, 68, 140, 0x40555555);
-        for (int row = 0; row < page.trades().size(); row++) {
-            if ((page.firstRow() + row) % 2 == 0) graphics.fill(72, 20 + row * 20, 178, 40 + row * 20, 0x12404040);
-        }
-        Component range = Component.translatable("gui.numismatic_villager_trades.trades.range",
-                page.firstRow() + 1, page.firstRow() + page.trades().size(), page.totalRows());
-        graphics.drawString(font, range, 72 + (106 - font.width(range)) / 2, 145, 0xFF606060, false);
-        drawPortrait(graphics, portrait, mouseX, mouseY);
     }
 }
